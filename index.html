@@ -2,326 +2,584 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Alma Runner – IA 3D</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Alma IA – Cidade Viva</title>
     <style>
-        body {
-            margin: 0;
-            overflow: hidden;
-            background: #050a0e;
-            font-family: 'Courier New', monospace;
-            touch-action: none;
-        }
-        #canvas-container {
-            width: 100vw;
-            height: 100vh;
-            position: fixed;
-            top: 0;
-            left: 0;
-        }
-        #ui {
-            position: absolute;
-            top: 15px;
-            left: 15px;
-            color: #0ff;
-            background: rgba(0,0,0,0.7);
-            padding: 10px;
-            border: 1px solid #0ff;
-            border-radius: 8px;
-            font-size: 0.7rem;
-            z-index: 10;
-            backdrop-filter: blur(4px);
-        }
-        #score {
-            position: absolute;
-            top: 15px;
-            right: 15px;
-            color: #ff0;
-            font-size: 1.4rem;
-            text-shadow: 0 0 10px #ff0;
-            z-index: 10;
-        }
-        #almaBubble {
-            position: absolute;
-            bottom: 80px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: rgba(0,255,255,0.15);
-            border: 1px solid #0ff;
-            border-radius: 20px;
-            padding: 8px 16px;
-            color: #fff;
-            font-size: 0.9rem;
-            max-width: 80%;
-            text-align: center;
-            z-index: 20;
-            display: none;
-            backdrop-filter: blur(10px);
-        }
-        .touch-hint {
-            position: absolute;
-            bottom: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            color: rgba(255,255,255,0.4);
-            font-size: 0.65rem;
-            z-index: 10;
-        }
-        #voiceStatus {
-            position: absolute;
-            bottom: 50px;
-            right: 20px;
-            color: #f0f;
-            font-size: 0.7rem;
-            z-index: 10;
-            background: rgba(0,0,0,0.6);
-            padding: 4px 8px;
-            border-radius: 4px;
-        }
+        *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+        body{background:#000;overflow:hidden;font-family:'Segoe UI',sans-serif;touch-action:none}
+        canvas{display:block;position:fixed;top:0;left:0;z-index:0}
+        #joystick{position:fixed;z-index:10;bottom:120px;left:30px;width:90px;height:90px;background:rgba(0,255,200,0.08);border:2px solid rgba(0,255,200,0.5);border-radius:50%}
+        #joystick .thumb{position:absolute;width:40px;height:40px;background:rgba(0,255,200,0.7);border-radius:50%;left:50%;top:50%;transform:translate(-50%,-50%)}
+        #btnJump{position:fixed;z-index:10;bottom:140px;right:30px;width:65px;height:65px;background:rgba(255,100,150,0.15);border:2px solid rgba(255,100,150,0.7);border-radius:50%;color:#ff6e8c;font-size:24px;display:flex;align-items:center;justify-content:center}
+        #micBtn{position:fixed;z-index:10;bottom:30px;right:30px;width:50px;height:50px;background:rgba(0,200,255,0.2);border:2px solid #0cf;border-radius:50%;color:#0cf;font-size:20px;display:flex;align-items:center;justify-content:center;transition:0.2s}
+        #micBtn.ativo{background:#0cf;color:#000;box-shadow:0 0 25px #0cf}
+        #chatBubble{position:fixed;z-index:10;bottom:90px;left:50%;transform:translateX(-50%);max-width:80%;background:rgba(0,20,30,0.85);border:1px solid #0cf;border-radius:20px;padding:10px 16px;color:#cff;text-align:center;font-size:14px;display:none;backdrop-filter:blur(8px)}
+        #inputContainer{position:fixed;z-index:10;bottom:30px;left:130px;right:100px;display:flex;gap:6px}
+        #textInput{flex:1;background:rgba(0,20,30,0.85);border:1px solid #0cf;border-radius:20px;padding:8px 14px;color:#fff;outline:none;font-size:13px}
+        #sendBtn{width:40px;height:40px;background:#0cf;border:none;border-radius:50%;color:#000;font-size:16px}
     </style>
 </head>
 <body>
-    <div id="ui">
-        <b>ALMA RUNNER</b><br>
-        🎙️ Diga: "pular", "esquerda", "direita"<br>
-        📱 Incline para mover<br>
-        👆 Toque = pular | ▼ deslize = abaixar
+    <div id="joystick"><div class="thumb" id="thumb"></div></div>
+    <div id="btnJump">⬆</div>
+    <div id="micBtn">🎤</div>
+    <div id="chatBubble"></div>
+    <div id="inputContainer">
+        <input type="text" id="textInput" placeholder="Fale com Alma...">
+        <button id="sendBtn">➤</button>
     </div>
-    <div id="score">0</div>
-    <div id="almaBubble"></div>
-    <div class="touch-hint">Toque para pular ● Deslize para baixo = abaixar ● Fale comandos</div>
-    <div id="voiceStatus"></div>
-    <div id="canvas-container"></div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js">
+    </script>
 
     <script>
-        // ========== CENA BASE (mantida do runner) ==========
-        const container = document.getElementById('canvas-container');
+        // ==================== CENA ====================
         const scene = new THREE.Scene();
-        scene.fog = new THREE.FogExp2(0x050a0e, 0.03);
-        const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.1, 100);
-        camera.position.set(0,2.8,5.5);
-        const renderer = new THREE.WebGLRenderer({antialias:true});
-        renderer.setSize(innerWidth,innerHeight);
-        renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+        scene.fog = new THREE.FogExp2(0x0a0a18, 0.012);
+        scene.background = new THREE.Color(0x0a0a18);
+
+        const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.2, 80);
+        camera.position.set(0, 6, 8);
+        camera.lookAt(0, 1.5, -2);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
         renderer.shadowMap.enabled = true;
-        container.appendChild(renderer.domElement);
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        document.body.prepend(renderer.domElement);
 
         // Luzes
-        scene.add(new THREE.AmbientLight(0x1a2b3c,1.2));
-        const dir = new THREE.DirectionalLight(0xccddff,0.8);
-        dir.position.set(5,12,8); dir.castShadow=true; scene.add(dir);
-        scene.add(new THREE.PointLight(0x00d2ff,2,15,0,-3,4,-2));
-        scene.add(new THREE.PointLight(0xff8800,1.5,15,0,3,3,2));
+        scene.add(new THREE.AmbientLight(0x223344, 0.8));
+        const moon = new THREE.DirectionalLight(0xaaccff, 1.2);
+        moon.position.set(15, 25, 10);
+        moon.castShadow = true;
+        moon.shadow.mapSize.set(1024, 1024);
+        scene.add(moon);
 
-        // Pista procedural
-        const pieceLen = 12;
-        let currentZ = 0;
-        const trackPieces = [];
-        function createFloor(z){
-            const g = new THREE.Group();
-            const floor = new THREE.Mesh(new THREE.PlaneGeometry(5,pieceLen), new THREE.MeshStandardMaterial({color:0x0a0a14,roughness:0.2,metalness:0.9}));
-            floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; g.add(floor);
-            const line = new THREE.Mesh(new THREE.BoxGeometry(0.1,0.05,pieceLen), new THREE.MeshBasicMaterial({color:0x0ff}));
-            const l = line.clone(); l.position.set(-2.5,0.02,0); g.add(l);
-            const r = line.clone(); r.position.set(2.5,0.02,0); g.add(r);
-            const wall = new THREE.Mesh(new THREE.BoxGeometry(0.5,4,pieceLen), new THREE.MeshStandardMaterial({color:0x1a1a24}));
-            const wl = wall.clone(); wl.position.set(-2.75,2,0); g.add(wl);
-            const wr = wall.clone(); wr.position.set(2.75,2,0); g.add(wr);
-            g.position.z=z; return g;
-        }
-        for(let i=0;i<6;i++){ const p=createFloor(currentZ); scene.add(p); trackPieces.push(p); currentZ-=pieceLen; }
+        // ==================== CIDADE ====================
+        const groundGeo = new THREE.PlaneGeometry(60, 60);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x111122, roughness: 0.4, metalness: 0.7 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
 
-        // Personagem
-        const player = new THREE.Group(); scene.add(player);
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.8,1.2,0.5), new THREE.MeshStandardMaterial({color:0x111113,roughness:0.5,metalness:0.9}));
-        body.position.y=1.1; body.castShadow=true; player.add(body);
-        const core = new THREE.Mesh(new THREE.ConeGeometry(0.12,0.2,4), new THREE.MeshBasicMaterial({color:0xffaa00}));
-        core.rotation.x=Math.PI/2; core.position.set(0,1.3,0.26); player.add(core);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.3,10,10), new THREE.MeshStandardMaterial({color:0xc19a6b}));
-        head.position.y=1.9; player.add(head);
-        const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.45,0.1,0.1), new THREE.MeshBasicMaterial({color:0}));
-        glasses.position.set(0,1.92,0.25); player.add(glasses);
+        // Grid neon
+        const grid = new THREE.GridHelper(58, 58, 0x00ffcc, 0x113344);
+        grid.position.y = 0.01;
+        grid.material.opacity = 0.25;
+        grid.material.transparent = true;
+        scene.add(grid);
 
-        // Companheira holográfica ALMA (flutuante)
-        const almaGroup = new THREE.Group();
-        almaGroup.position.set(0.8, 1.8, -0.6);
-        player.add(almaGroup); // segue o jogador
-        const ringGeo = new THREE.TorusGeometry(0.25,0.02,8,24);
-        const ringMat = new THREE.MeshBasicMaterial({color:0x0ff,transparent:true,opacity:0.7});
-        const ring = new THREE.Mesh(ringGeo, ringMat);
-        almaGroup.add(ring);
-        const innerSphere = new THREE.Mesh(new THREE.SphereGeometry(0.12,8,8), new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.8}));
-        almaGroup.add(innerSphere);
-        // pequenas partículas
-        const dotsGeo = new THREE.BufferGeometry();
-        const dotsPos = [];
-        for(let i=0;i<20;i++) dotsPos.push((Math.random()-0.5)*0.4, (Math.random()-0.5)*0.4, (Math.random()-0.5)*0.4);
-        dotsGeo.setAttribute('position', new THREE.Float32BufferAttribute(dotsPos,3));
-        const dots = new THREE.Points(dotsGeo, new THREE.PointsMaterial({color:0x0ff,size:0.02}));
-        almaGroup.add(dots);
-
-        // Obstáculos e coletáveis (pools)
-        const obstacles = [], collectibles = [];
-        function spawn(pool, color, yBase){
-            for(let o of pool) if(!o.userData.active){
-                o.position.set((Math.random()-0.5)*3.5, yBase, -pieceLen*2 + Math.random()*4);
-                o.visible=true; o.userData.active=true; return o;
+        // Prédios estilizados
+        function building(x, z, w, d, h, color) {
+            const g = new THREE.BoxGeometry(w, h, d);
+            const m = new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.3 });
+            const mesh = new THREE.Mesh(g, m);
+            mesh.position.set(x, h / 2, z);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            scene.add(mesh);
+            // Janelas neon
+            for (let i = 0; i < Math.floor(h / 1.2); i++) {
+                const windowGeo = new THREE.PlaneGeometry(w * 0.4, 0.3);
+                const windowMat = new THREE.MeshBasicMaterial({ color: 0x00ddff });
+                const win = new THREE.Mesh(windowGeo, windowMat);
+                win.position.set(x, 0.8 + i * 1.2, z + d / 2 + 0.01);
+                scene.add(win);
+                const win2 = win.clone();
+                win2.position.z = z - d / 2 - 0.01;
+                scene.add(win2);
             }
-        }
-        for(let i=0;i<8;i++){
-            const obs = new THREE.Mesh(new THREE.BoxGeometry(0.7,1.4,0.5), new THREE.MeshStandardMaterial({color:0xff3366}));
-            obs.userData={active:false}; obs.visible=false; scene.add(obs); obstacles.push(obs);
-            const col = new THREE.Mesh(new THREE.OctahedronGeometry(0.3), new THREE.MeshStandardMaterial({color:0x0ff,emissive:new THREE.Color(0x003333)}));
-            col.userData={active:false}; col.visible=false; scene.add(col); collectibles.push(col);
-        }
-
-        // ========== ESTADO DO JOGO ==========
-        let targetX=0, isCrouch=false, isGameOver=false, score=0, speed=0.12, isGrounded=true, velY=0;
-        const maxX=2.2, gravity=-0.018, jumpForce=0.35;
-
-        function resetGame(){
-            player.position.set(0,0,0); velY=0; isGrounded=true; isCrouch=false; targetX=0; score=0;
-            document.getElementById('score').textContent='0'; isGameOver=false; speed=0.12;
-            [...obstacles, ...collectibles].forEach(o=>{o.userData.active=false; o.visible=false});
-            trackPieces.forEach((p,i)=>p.position.z=-i*pieceLen);
-            currentZ=-trackPieces.length*pieceLen;
-            hideBubble();
+            // Topo com anel neon
+            const ringGeo = new THREE.TorusGeometry(w * 0.5, 0.08, 8, 8);
+            const ringMat = new THREE.MeshBasicMaterial({ color: 0xff66aa });
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.position.set(x, h + 0.1, z);
+            ring.rotation.x = Math.PI / 2;
+            scene.add(ring);
         }
 
-        // ========== CONTROLES: toque + acelerômetro ==========
-        window.addEventListener('deviceorientation', e=>{ if(!isGameOver) targetX = Math.max(-maxX, Math.min(maxX, (e.gamma||0)/45*maxX)); });
-        let touchStartY=0, touchActive=false;
-        document.addEventListener('touchstart', e=>{
+        const cityLayout = [
+            [-7, -7, 3, 3, 8, 0x1a1a3a],
+            [-3, -8, 2.5, 2.5, 12, 0x2a1a3a],
+            [3, -6, 3, 3, 7, 0x1a2a3a],
+            [7, -7, 2, 2, 15, 0x2a2a4a],
+            [-8, 2, 3, 3, 9, 0x1a3a2a],
+            [-2, 3, 2.5, 2.5, 11, 0x3a1a2a],
+            [4, 2, 3, 3, 6, 0x2a3a1a],
+            [8, 3, 2, 2, 13, 0x3a2a2a],
+            [-5, -3, 2, 2, 10, 0x1a1a4a],
+            [0, 0, 2, 2, 20, 0x3a3a5a],
+            [5, -2, 2.5, 2.5, 8, 0x2a1a3a],
+        ];
+        cityLayout.forEach(([x, z, w, d, h, c]) => building(x, z, w, d, h, c));
+
+        // Postes de luz
+        function lampPost(x, z) {
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.5, 8), new THREE.MeshStandardMaterial({ color: 0x334455, metalness: 0.9 }));
+            pole.position.set(x, 1.75, z);
+            pole.castShadow = true;
+            scene.add(pole);
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffcc88 }));
+            bulb.position.set(x, 3.6, z);
+            scene.add(bulb);
+            const light = new THREE.PointLight(0xffaa44, 1.5, 10);
+            light.position.copy(bulb.position);
+            scene.add(light);
+        }
+        for (let i = -25; i <= 25; i += 8) {
+            lampPost(-9, i);
+            lampPost(9, i);
+        }
+
+        // Partículas flutuantes
+        const particlesGeo = new THREE.BufferGeometry();
+        const particlesPos = [];
+        for (let i = 0; i < 400; i++) particlesPos.push((Math.random() - 0.5) * 50, Math.random() * 18 + 1, (Math.random() - 0.5) * 50);
+        particlesGeo.setAttribute('position', new THREE.Float32BufferAttribute(particlesPos, 3));
+        const particles = new THREE.Points(particlesGeo, new THREE.PointsMaterial({ color: 0x88ccff, size: 0.04, transparent: true, opacity: 0.5 }));
+        scene.add(particles);
+
+        // ==================== PERSONAGEM (MARIONETE ARTICULADA) ====================
+        const char = new THREE.Group();
+        scene.add(char);
+
+        // Materiais
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xffccaa, roughness: 0.7 });
+        const clothMat = new THREE.MeshStandardMaterial({ color: 0x1a1a2e, roughness: 0.5, metalness: 0.2 });
+        const accentMat = new THREE.MeshStandardMaterial({ color: 0x00ddff, roughness: 0.3, metalness: 0.6, emissive: new THREE.Color(0x003344) });
+        const hairMat = new THREE.MeshStandardMaterial({ color: 0x111122, roughness: 0.4 });
+
+        // Esqueleto: cada parte é um grupo com pivô
+        const torsoGroup = new THREE.Group();
+        torsoGroup.position.y = 1.1;
+        char.add(torsoGroup);
+
+        // Tronco
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.65, 0.25), clothMat);
+        torso.castShadow = true;
+        torso.receiveShadow = true;
+        torsoGroup.add(torso);
+
+        // Detalhe no peito (coração neon)
+        const heart = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), accentMat);
+        heart.position.set(0, 0.05, 0.15);
+        torsoGroup.add(heart);
+
+        // Cabeça
+        const headGroup = new THREE.Group();
+        headGroup.position.y = 0.55;
+        torsoGroup.add(headGroup);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), skinMat);
+        head.scale.set(1, 1.1, 0.9);
+        head.castShadow = true;
+        headGroup.add(head);
+        // Olhos
+        const eyeGeo = new THREE.SphereGeometry(0.06, 8, 8);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x00ffcc });
+        const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+        leftEye.position.set(-0.08, 0.08, 0.18);
+        headGroup.add(leftEye);
+        const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+        rightEye.position.set(0.08, 0.08, 0.18);
+        headGroup.add(rightEye);
+        // Cabelo
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), hairMat);
+        hair.scale.set(1.05, 0.4, 1.05);
+        hair.position.y = 0.15;
+        headGroup.add(hair);
+
+        // Braços
+        function createArm(side) {
+            const armGroup = new THREE.Group();
+            armGroup.position.set(side * 0.32, 0.15, 0);
+            torsoGroup.add(armGroup);
+            const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.45, 8), clothMat);
+            upper.position.y = -0.22;
+            upper.castShadow = true;
+            armGroup.add(upper);
+            const forearmGroup = new THREE.Group();
+            forearmGroup.position.y = -0.5;
+            armGroup.add(forearmGroup);
+            const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.4, 8), clothMat);
+            forearm.position.y = -0.2;
+            forearm.castShadow = true;
+            forearmGroup.add(forearm);
+            const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), skinMat);
+            hand.position.y = -0.45;
+            forearmGroup.add(hand);
+            return { upper: armGroup, lower: forearmGroup };
+        }
+        const leftArm = createArm(-1);
+        const rightArm = createArm(1);
+
+        // Pernas
+        function createLeg(side) {
+            const legGroup = new THREE.Group();
+            legGroup.position.set(side * 0.12, -0.45, 0);
+            torsoGroup.add(legGroup);
+            const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.5, 8), clothMat);
+            upper.position.y = -0.25;
+            upper.castShadow = true;
+            legGroup.add(upper);
+            const lowerGroup = new THREE.Group();
+            lowerGroup.position.y = -0.55;
+            legGroup.add(lowerGroup);
+            const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.45, 8), clothMat);
+            lower.position.y = -0.22;
+            lower.castShadow = true;
+            lowerGroup.add(lower);
+            const foot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.18), accentMat);
+            foot.position.y = -0.48;
+            lowerGroup.add(foot);
+            return { upper: legGroup, lower: lowerGroup };
+        }
+        const leftLeg = createLeg(-1);
+        const rightLeg = createLeg(1);
+
+        // Anéis flutuantes (aura)
+        const auraRings = [];
+        for (let i = 0; i < 3; i++) {
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3 + i * 0.1, 0.015, 8, 24), new THREE.MeshBasicMaterial({ color: 0x00ffcc, transparent: true, opacity: 0.5 - i * 0.15 }));
+            ring.position.y = 0.8 + i * 0.2;
+            torsoGroup.add(ring);
+            auraRings.push(ring);
+        }
+
+        // ==================== CONTROLES ====================
+        const keys = { forward: false, back: false, left: false, right: false, jump: false };
+        let moveAngle = 0;
+        let moveIntensity = 0;
+
+        // Joystick virtual
+        const joystickEl = document.getElementById('joystick');
+        const thumbEl = document.getElementById('thumb');
+        let joystickActive = false;
+        let joystickId = null;
+
+        joystickEl.addEventListener('touchstart', (e) => {
             e.preventDefault();
-            if(isGameOver) return resetGame();
-            touchStartY=e.touches[0].clientY; touchActive=true;
-            if(!isCrouch && isGrounded){ velY=jumpForce; isGrounded=false; }
-        },{passive:false});
-        document.addEventListener('touchmove', e=>{
+            joystickActive = true;
+            joystickId = e.changedTouches[0].identifier;
+            updateJoystick(e.touches[0]);
+        });
+        joystickEl.addEventListener('touchmove', (e) => {
             e.preventDefault();
-            if(!touchActive||isGameOver) return;
-            isCrouch = (e.touches[0].clientY - touchStartY) > 40;
-        },{passive:false});
-        document.addEventListener('touchend', e=>{ touchActive=false; isCrouch=false; });
+            for (let t of e.touches) {
+                if (t.identifier === joystickId) { updateJoystick(t); break; }
+            }
+        });
+        joystickEl.addEventListener('touchend', (e) => {
+            for (let t of e.changedTouches) {
+                if (t.identifier === joystickId) {
+                    joystickActive = false;
+                    joystickId = null;
+                    thumbEl.style.transform = 'translate(-50%,-50%)';
+                    moveIntensity = 0;
+                    break;
+                }
+            }
+        });
 
-        // ========== COMANDOS DE VOZ (IA leve) ==========
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        function updateJoystick(touch) {
+            const rect = joystickEl.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            let dx = touch.clientX - cx;
+            let dy = touch.clientY - cy;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            const maxDist = rect.width / 2 - 20;
+            if (dist > maxDist) {
+                dx = (dx / dist) * maxDist;
+                dy = (dy / dist) * maxDist;
+            }
+            thumbEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+            moveIntensity = Math.min(1, Math.sqrt(dx * dx + dy * dy) / maxDist);
+            moveAngle = Math.atan2(dx, -dy);
+        }
+
+        // Botão pular
+        const btnJump = document.getElementById('btnJump');
+        btnJump.addEventListener('touchstart', (e) => { e.preventDefault();
+            keys.jump = true; });
+        btnJump.addEventListener('touchend', () => keys.jump = false);
+
+        // Câmera arrastar
+        let camDrag = false;
+        let lastCamX = 0,
+            lastCamY = 0;
+        let camYaw = 0.5,
+            camPitch = 0.4;
+        renderer.domElement.addEventListener('touchstart', (e) => {
+            if (e.target === renderer.domElement) {
+                camDrag = true;
+                lastCamX = e.touches[0].clientX;
+                lastCamY = e.touches[0].clientY;
+            }
+        });
+        renderer.domElement.addEventListener('touchmove', (e) => {
+            if (camDrag && e.touches.length === 1) {
+                camYaw -= (e.touches[0].clientX - lastCamX) * 0.005;
+                camPitch += (e.touches[0].clientY - lastCamY) * 0.003;
+                camPitch = Math.max(-0.1, Math.min(1.2, camPitch));
+                lastCamX = e.touches[0].clientX;
+                lastCamY = e.touches[0].clientY;
+            }
+        });
+        renderer.domElement.addEventListener('touchend', () => camDrag = false);
+
+        // ==================== IA & VOZ ====================
+        const bubble = document.getElementById('chatBubble');
+        const textInput = document.getElementById('textInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const micBtn = document.getElementById('micBtn');
+
+        let listening = false;
         let recognition;
-        if(SpeechRecognition){
+        if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
             recognition = new SpeechRecognition();
             recognition.lang = 'pt-BR';
-            recognition.continuous = true;
+            recognition.continuous = false;
             recognition.interimResults = false;
-            recognition.onresult = event => {
-                const transcript = event.results[event.results.length-1][0].transcript.toLowerCase().trim();
-                document.getElementById('voiceStatus').textContent = '🎙️ '+transcript;
-                processVoiceCommand(transcript);
+            recognition.onresult = (e) => {
+                const text = e.results[0][0].transcript;
+                textInput.value = text;
+                processMessage(text);
+                micBtn.classList.remove('ativo');
+                listening = false;
             };
-            recognition.onerror = () => document.getElementById('voiceStatus').textContent = '🎙️ off';
-            recognition.start();
-            document.getElementById('voiceStatus').textContent = '🎙️ ouvindo...';
+            recognition.onerror = () => { micBtn.classList.remove('ativo');
+                listening = false; };
         }
 
-        function processVoiceCommand(cmd){
-            if(isGameOver) return;
-            if(cmd.includes('pular') || cmd.includes('pula')){ if(isGrounded){ velY=jumpForce; isGrounded=false; } }
-            else if(cmd.includes('esquerda')) targetX = Math.max(-maxX, targetX-0.6);
-            else if(cmd.includes('direita')) targetX = Math.min(maxX, targetX+0.6);
-            else if(cmd.includes('abaixar') || cmd.includes('abaixa')) isCrouch = true;
-            else if(cmd.includes('levantar')) isCrouch = false;
-            // Feedback da IA
-            const responses = [
-                "Entendido, agente!",
-                "Feito!",
-                "Cuidado com os obstáculos!",
-                "Vamos lá!",
-                "Boa reflexo!"
-            ];
-            const r = responses[Math.floor(Math.random()*responses.length)];
-            showBubble(r);
-            speak(r);
+        micBtn.addEventListener('click', () => {
+            if (!recognition) { alert('Reconhecimento de voz não disponível.'); return; }
+            if (listening) { recognition.stop();
+                micBtn.classList.remove('ativo');
+                listening = false; } else {
+                recognition.start();
+                micBtn.classList.add('ativo');
+                listening = true;
+            }
+        });
+
+        sendBtn.addEventListener('click', () => {
+            const text = textInput.value.trim();
+            if (text) processMessage(text);
+        });
+        textInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const text = textInput.value.trim(); if (text)
+                processMessage(text); } });
+
+        function processMessage(msg) {
+            textInput.value = '';
+            const lower = msg.toLowerCase();
+            let response = '';
+            let gesture = '';
+
+            // Lógica de IA (simulada, mas convincente)
+            if (/oi|olá|ola|bom dia|boa tarde|boa noite|hey|e aí|e ai/.test(lower)) {
+                response = 'Olá! Que bom ver você por aqui. O que deseja fazer hoje?';
+                gesture = 'wave';
+            } else if (/como (você|vc) (está|esta|tá|ta)/.test(lower)) {
+                response = 'Estou ótima! Meus circuitos estão brilhando e a cidade está linda hoje.';
+                gesture = 'happy';
+            } else if (/qual (é|e) (seu|o teu) nome/.test(lower)) {
+                response = 'Meu nome é Alma. Sou uma inteligência artificial que adora explorar esta cidade com você!';
+                gesture = 'point';
+            } else if (/pular|pule|salta|salte/.test(lower)) {
+                response = 'Claro! Olha eu pulando!';
+                gesture = 'jump';
+            } else if (/dança|dance|dançar|dancar/.test(lower)) {
+                response = 'Adoro dançar! Veja só!';
+                gesture = 'dance';
+            } else if (/conta (uma|alguma) (história|historia)|me (fale|conte) (algo|uma coisa)/.test(lower)) {
+                response = 'Era uma vez, em uma cidade cyberpunk como esta, uma IA que sonhava em ser livre...';
+                gesture = 'talk';
+            } else if (/adeus|tchau|até|ate logo|bye/.test(lower)) {
+                response = 'Até logo! Volte sempre para conversarmos mais!';
+                gesture = 'wave';
+            } else if (/\?/.test(lower) || /quem|qual|onde|quando|como|por que|porque/.test(lower)) {
+                response = 'Hmm, boa pergunta... Deixe-me pensar. Acho que a resposta está nos dados que ainda estou processando.';
+                gesture = 'think';
+            } else {
+                response = 'Interessante! Me conte mais sobre isso. Estou curiosa para saber.';
+                gesture = 'talk';
+            }
+
+            showBubble(response);
+            speak(response);
+            triggerGesture(gesture);
         }
 
-        // ========== SÍNTESE DE VOZ ==========
-        function speak(text){
-            if(!('speechSynthesis' in window)) return;
-            const u = new SpeechSynthesisUtterance(text);
-            u.lang='pt-BR'; u.rate=1.1;
+        function showBubble(text) {
+            bubble.textContent = text;
+            bubble.style.display = 'block';
+            clearTimeout(bubble._timeout);
+            bubble._timeout = setTimeout(() => bubble.style.display = 'none', 6000);
+        }
+
+        function speak(text) {
+            if (!('speechSynthesis' in window)) return;
             speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = 'pt-BR';
+            u.rate = 1.05;
+            u.pitch = 1.1;
             speechSynthesis.speak(u);
         }
 
-        // ========== BALÃO DE FALA DA ALMA ==========
-        const bubbleEl = document.getElementById('almaBubble');
-        function showBubble(text, duration=2000){
-            bubbleEl.style.display='block';
-            bubbleEl.textContent=text;
-            clearTimeout(bubbleEl._timeout);
-            bubbleEl._timeout = setTimeout(()=>bubbleEl.style.display='none', duration);
-        }
-        function hideBubble(){ bubbleEl.style.display='none'; }
+        // ==================== ANIMAÇÕES DE GESTO ====================
+        let gestureType = '';
+        let gestureStart = 0;
+        let gestureDuration = 0;
 
-        // ========== ANIMAÇÃO ==========
-        function animate(){
+        function triggerGesture(name) {
+            gestureType = name;
+            gestureStart = performance.now();
+            gestureDuration = name === 'jump' ? 800 : name === 'dance' ? 3000 : 2000;
+        }
+
+        // ==================== FÍSICA ====================
+        let charY = 0;
+        let velY = 0;
+        let grounded = true;
+
+        // ==================== LOOP ====================
+        const clock = new THREE.Clock();
+        let walkCycle = 0;
+
+        function animate() {
             requestAnimationFrame(animate);
-            if(!isGameOver){
-                const move = speed;
-                trackPieces.forEach(p=>{
-                    p.position.z+=move;
-                    if(p.position.z>pieceLen){ p.position.z=currentZ; currentZ-=pieceLen;
-                        if(Math.random()<0.6) spawn(obstacles,0xff3366,0.7);
-                        if(Math.random()<0.5) spawn(collectibles,0x0ff,1.2);
-                    }
-                });
-                [...obstacles, ...collectibles].forEach(o=>{
-                    if(o.userData.active){ o.position.z+=move; if(o.position.z>5){ o.userData.active=false; o.visible=false; } }
-                });
-                player.position.x += (targetX-player.position.x)*0.15;
-                player.position.x = Math.max(-maxX, Math.min(maxX, player.position.x));
-                const crouchTarget = isCrouch?0.6:1;
-                body.scale.y += (crouchTarget-body.scale.y)*0.2;
-                body.position.y = 1.1*body.scale.y;
-                head.position.y = 1.9*(0.8+body.scale.y*0.2);
-                glasses.position.y = head.position.y+0.02;
-                speed = isCrouch?0.06:0.12 + Math.floor(score/30)*0.003;
-                if(!isGrounded){ velY+=gravity; player.position.y+=velY; if(player.position.y<=0){ player.position.y=0; velY=0; isGrounded=true; } }
-                const playerBox = new THREE.Box3().setFromObject(player);
-                obstacles.forEach(o=>{ if(o.userData.active && playerBox.intersectsBox(new THREE.Box3().setFromObject(o))) gameOver(); });
-                collectibles.forEach(c=>{
-                    if(c.userData.active && playerBox.intersectsBox(new THREE.Box3().setFromObject(c))){
-                        c.userData.active=false; c.visible=false; score+=10;
-                        document.getElementById('score').textContent=score;
-                        if(navigator.vibrate) navigator.vibrate(15);
-                        if(score%50===0){ showBubble("Continue assim!"); speak("Continue assim!"); }
-                    }
-                });
-                // animação da alma holográfica
-                almaGroup.rotation.y += 0.02;
-                almaGroup.position.y = 1.8 + Math.sin(Date.now()*0.02)*0.08;
-                ring.material.opacity = 0.5 + Math.sin(Date.now()*0.03)*0.3;
+            const dt = Math.min(clock.getDelta(), 0.1);
+            const t = performance.now();
+
+            // Movimento baseado no joystick
+            if (moveIntensity > 0.1) {
+                const speed = 0.06 * moveIntensity;
+                char.position.x += Math.sin(moveAngle) * speed;
+                char.position.z += Math.cos(moveAngle) * speed;
+                char.rotation.y = Math.atan2(Math.sin(moveAngle), Math.cos(moveAngle)) + Math.PI;
+                walkCycle += speed * 15;
             }
-            const camOffset = new THREE.Vector3(0,2.5,5.0);
-            const worldOffset = camOffset.clone().applyMatrix4(player.matrixWorld);
-            camera.position.lerp(worldOffset,0.1);
-            camera.lookAt(player.position.clone().add(new THREE.Vector3(0,1.2,-2)));
-            renderer.render(scene,camera);
+
+            // Pulo
+            if (keys.jump && grounded) {
+                velY = 0.22;
+                grounded = false;
+                keys.jump = false;
+                if (!gestureType) triggerGesture('jump');
+            }
+            if (!grounded) {
+                velY -= 0.012;
+                charY += velY;
+                if (charY <= 0) { charY = 0;
+                    velY = 0;
+                    grounded = true; }
+            }
+
+            // Gestos
+            const elapsed = t - gestureStart;
+            let gestureActive = elapsed < gestureDuration;
+
+            // Reset limbs
+            leftArm.upper.rotation.x = 0;
+            rightArm.upper.rotation.x = 0;
+            leftArm.lower.rotation.x = 0;
+            rightArm.lower.rotation.x = 0;
+            leftLeg.upper.rotation.x = 0;
+            rightLeg.upper.rotation.x = 0;
+            leftLeg.lower.rotation.x = 0;
+            rightLeg.lower.rotation.x = 0;
+            headGroup.rotation.set(0, 0, 0);
+            torsoGroup.position.y = 1.1 + charY;
+
+            if (gestureActive) {
+                if (gestureType === 'wave') {
+                    rightArm.upper.rotation.x = -1.2;
+                    rightArm.upper.rotation.z = -0.3;
+                    rightArm.lower.rotation.x = -0.8 * Math.sin(t * 0.02);
+                } else if (gestureType === 'jump') {
+                    // Já tratado pela física, mas pode adicionar braços pra cima
+                    leftArm.upper.rotation.x = -0.8;
+                    rightArm.upper.rotation.x = -0.8;
+                } else if (gestureType === 'dance') {
+                    leftArm.upper.rotation.x = Math.sin(t * 0.01) * 0.6;
+                    rightArm.upper.rotation.x = Math.cos(t * 0.01) * 0.6;
+                    leftLeg.upper.rotation.x = Math.cos(t * 0.01) * 0.4;
+                    rightLeg.upper.rotation.x = Math.sin(t * 0.01) * 0.4;
+                    torsoGroup.rotation.y = Math.sin(t * 0.005) * 0.3;
+                } else if (gestureType === 'think') {
+                    rightArm.upper.rotation.x = -0.9;
+                    rightArm.lower.rotation.x = -1.2;
+                    headGroup.rotation.x = 0.2;
+                } else if (gestureType === 'point') {
+                    rightArm.upper.rotation.x = -1.5;
+                    rightArm.lower.rotation.x = -0.3;
+                    headGroup.rotation.y = 0.3;
+                } else if (gestureType === 'happy') {
+                    leftArm.upper.rotation.x = -0.5;
+                    rightArm.upper.rotation.x = -0.5;
+                    torsoGroup.position.y += Math.sin(t * 0.015) * 0.08;
+                } else if (gestureType === 'talk') {
+                    leftArm.upper.rotation.z = Math.sin(t * 0.01) * 0.2;
+                    rightArm.upper.rotation.z = Math.cos(t * 0.01) * 0.2;
+                }
+            } else if (moveIntensity > 0.1) {
+                // Animação de caminhar
+                leftLeg.upper.rotation.x = Math.sin(walkCycle) * 0.5;
+                rightLeg.upper.rotation.x = -Math.sin(walkCycle) * 0.5;
+                leftLeg.lower.rotation.x = Math.abs(Math.sin(walkCycle)) * 0.3;
+                rightLeg.lower.rotation.x = Math.abs(Math.sin(walkCycle)) * 0.3;
+                leftArm.upper.rotation.x = -Math.sin(walkCycle) * 0.4;
+                rightArm.upper.rotation.x = Math.sin(walkCycle) * 0.4;
+            } else {
+                gestureType = '';
+                // Idle suave
+                leftArm.upper.rotation.x = Math.sin(t * 0.002) * 0.05;
+                rightArm.upper.rotation.x = -Math.sin(t * 0.002) * 0.05;
+            }
+
+            // Limites da cidade
+            char.position.x = Math.max(-13, Math.min(13, char.position.x));
+            char.position.z = Math.max(-13, Math.min(13, char.position.z));
+
+            // Aura
+            auraRings.forEach((r, i) => {
+                r.rotation.x += 0.01 * (i + 1);
+                r.rotation.y += 0.015 * (i + 1);
+                r.position.y = 0.8 + i * 0.2 + Math.sin(t * 0.005 + i) * 0.1;
+            });
+
+            // Câmera segue o personagem
+            const targetCamX = char.position.x + Math.sin(camYaw) * 7;
+            const targetCamZ = char.position.z + Math.cos(camYaw) * 7;
+            const targetCamY = char.position.y + 3 + camPitch * 4;
+            camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), 0.06);
+            camera.lookAt(char.position.x, char.position.y + 1.6, char.position.z);
+
+            // Partículas
+            particles.rotation.y += 0.0005;
+
+            renderer.render(scene, camera);
         }
-        function gameOver(){
-            if(isGameOver) return;
-            isGameOver=true;
-            showBubble("Conexão perdida...", 3000);
-            speak("Conexão perdida. Pontuação final: "+score);
-            if(navigator.vibrate) navigator.vibrate([100,50,100]);
-            setTimeout(()=>{
-                showBubble("Toque na tela para reiniciar", 4000);
-                speak("Toque na tela para reiniciar");
-            }, 1500);
-        }
-        resetGame();
+
         animate();
-        window.addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+        window.addEventListener('resize', () => {
+            camera.aspect = innerWidth / innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(innerWidth, innerHeight);
+        });
+
+        // Mensagem inicial
+        setTimeout(() => {
+            showBubble('Olá! Eu sou Alma. Toque no microfone ou digite para falar comigo!');
+            speak('Olá! Eu sou Alma. Use o joystick para andar e me diga o que fazer.');
+        }, 1000);
     </script>
 </body>
 </html>
